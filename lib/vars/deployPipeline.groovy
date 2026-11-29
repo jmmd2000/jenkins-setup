@@ -63,7 +63,10 @@ void call() {
         when { expression { deployment.environment.backup == true && params.TAKE_BACKUP } }
         steps {
           script { deployment.stage = env.STAGE_NAME }
-          runOnVPS(deployment.environment, "./backup.sh")
+          runScriptOnVPS(deployment.environment, "backup-with-bur.sh", [
+            APP_NAME: deployment.appName,
+            DATABASE_SERVICE: config.database,
+          ])
         }
       }
 
@@ -76,14 +79,10 @@ void call() {
       }
 
       stage("Restore") {
-        when { expression { deployment.environment.restoreFromBackups != null } }
+        when { expression { deployment.environment.restoreFrom != null } }
         steps {
           script { deployment.stage = env.STAGE_NAME }
-          runScriptOnVPS(deployment.environment, "restore-database.sh", [
-            DEPLOY_ENV: deployment.environmentName,
-            DATABASE_SERVICE: config.database,
-            BACKUP_DIR: deployment.environment.restoreFromBackups,
-          ])
+          restoreFromBur(config, deployment)
         }
       }
 

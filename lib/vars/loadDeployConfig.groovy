@@ -114,7 +114,7 @@ List findEnvironmentProblems(String name, environment, Map config) {
   if (!isName(name)) return ["Environment ${name} must be named with lowercase letters, digits and hyphens."]
   if (!(environment instanceof Map)) return ["Environment ${name} must have a dir and an envCredential."]
 
-  def problems = findUnknownKeys(environment, ["dir", "domain", "envCredential", "backup", "restoreFromBackups"], "environment ${name}")
+  def problems = findUnknownKeys(environment, ["dir", "domain", "envCredential", "backup", "restoreFrom"], "environment ${name}")
 
   if (!isPath(environment.dir)) problems.add("Environment ${name} must have a dir that starts with / and has no spaces or quotes.")
 
@@ -124,8 +124,10 @@ List findEnvironmentProblems(String name, environment, Map config) {
 
   if (environment.containsKey("backup") && !(environment.backup instanceof Boolean)) problems.add("Environment ${name} must set backup to true or false.")
 
-  if (environment.containsKey("restoreFromBackups")) {
-    if (!isPath(environment.restoreFromBackups)) problems.add("Environment ${name} must set restoreFromBackups to a folder that starts with /.")
+  if (environment.backup == true && !config.containsKey("database")) problems.add("Environment ${name} is backed up, so deploy.yaml must name the database service.")
+
+  if (environment.containsKey("restoreFrom")) {
+    if (!isName(environment.restoreFrom)) problems.add("Environment ${name} must set restoreFrom to an app name in lowercase letters, digits and hyphens.")
 
     if (!config.containsKey("database")) problems.add("Environment ${name} restores a database, so deploy.yaml must name the database service.")
 
