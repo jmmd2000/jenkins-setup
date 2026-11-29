@@ -27,7 +27,7 @@ images:
       BUILT_AT: "{builtAt}"
   - name: album-web
     dockerfile: apps/web/Dockerfile
-files: [docker-compose.yml, backup.sh]
+files: [docker-compose.yml]
 database: db
 migrate: migrate
 healthcheck: /api/health
@@ -36,7 +36,7 @@ environments:
     dir: /home/james/album-review/staging
     domain: staging.jamesreviewsmusic.com
     envCredential: album-env-staging
-    restoreFromBackups: /home/james/backups/album-reviews-production
+    restoreFrom: album-reviews-production
   production:
     dir: /home/james/album-review/prod
     domain: jamesreviewsmusic.com
@@ -52,7 +52,7 @@ The Check stage reads the file and lists every mistake in it, including unknown 
 | -------------- | ------ | --------------------------------------------------------------------------------------------------------------------- |
 | `app`          | yes    | The app name. With the environment it makes `APP_NAME`, such as `album-reviews-production`.                           |
 | `images`       | yes    | The images to build. Each has a `name`, a `dockerfile`, and optional `buildArgs` and `buildSecrets`.                  |
-| `files`        | yes    | The files to copy to the deploy folder, such as the compose file and `backup.sh`. Each lands under its own file name. |
+| `files`        | yes    | The files to copy to the deploy folder, such as the compose file. Each lands under its own file name.                 |
 | `database`     | no     | The compose service of the database. Turns on the Database stage, and lets a rollback check for migrations.           |
 | `migrate`      | no     | The compose service that runs migrations. Turns on the Migrate stage.                                                 |
 | `healthcheck`  | no     | The path Verify asks for. The default is `/`.                                                                         |
@@ -65,8 +65,8 @@ Each environment:
 | `dir`                | yes    | The deploy folder on the VPS. Letters, digits, `.`, `_`, `-` and `/` only.                                                                           |
 | `envCredential`      | yes    | The ID of the Jenkins **Secret file** credential that holds the app's `.env`.                                                                        |
 | `domain`             | no     | The public domain. Turns on the Verify stage.                                                                                                        |
-| `backup`             | no     | `true` runs the app's `./backup.sh` before each deploy.                                                                                              |
-| `restoreFromBackups` | no     | A folder of `.sql` dumps. Each deploy loads the newest one into this environment's database. Not allowed on a backed-up or `production` environment. |
+| `backup`             | no     | `true` backs the database up with bur (`bur backup --only <APP_NAME>`) before each deploy. Needs `database`.                                         |
+| `restoreFrom`        | no     | An app bur backs up. Each deploy loads its newest backup into this environment's database. Not for a backed-up or `production` environment.          |
 
 ### Build args
 
@@ -140,9 +140,9 @@ If the credential file sets one of these, the deploy's value replaces it.
 | Build       | `BUILD_IMAGES`                   | Builds every image at the same time.                                                                            |
 | Push        | `BUILD_IMAGES`                   | Pushes the images, then removes them and week-old build cache from the Jenkins PC.                              |
 | Prepare VPS | always                           | Creates the deploy folder, copies the files, writes `.env` and pulls the images.                                |
-| Backup      | `backup: true` and `TAKE_BACKUP` | Runs `./backup.sh`. A failure stops the deploy.                                                                 |
+| Backup      | `backup: true` and `TAKE_BACKUP` | Runs `bur backup --only <APP_NAME>`. Skips when the database isn't running yet. A failure stops the deploy.     |
 | Database    | `database` is set                | Starts the database and waits until it is healthy.                                                              |
-| Restore     | `restoreFromBackups` is set      | Loads the newest dump in one transaction. A failure changes nothing.                                            |
+| Restore     | `restoreFrom` is set             | Stops the app, then restores the source app's newest bur backup under this environment's database name.         |
 | Migrate     | `migrate` is set                 | Runs the migrate service once.                                                                                  |
 | Start       | always                           | Starts the app and waits up to 5 minutes for it to be healthy.                                                  |
 | Verify      | the environment has a `domain`   | Queries `https://<domain><healthcheck>` for a healthy response, up to 10 times, 6 seconds apart.                |
@@ -174,14 +174,13 @@ The build stays failed either way. The log ends with a line that starts with `RO
 ## Shared settings
 
 - `VPS_HOST`, `VPS_USER` and `GHCR_USER` come from `.env` in this repo. See the main README.
-- The library uses two Jenkins credentials of its own: `github-ghcr` (username and token for the registry) and `vps-ssh` (the SSH key for the VPS). Each app adds its own: the Secret file for each `envCredential`, and the Secret text for each of its `buildSecrets`.
+- The library uses two Jenkins credentials of its own: `github-ghcr` (username and token for the registry) and `vps-ssh` (the SSH key for the VPS). A `restoreFrom` environment also needs `bur-identity`, a **Secret file** holding the age private key. The Restore stage copies it to the VPS's memory-backed `/dev/shm` and deletes it when the stage ends. Each app adds its own: the Secret file for each `envCredential`, and the Secret text for each of its `buildSecrets`.
 - Deploy records go to Lookout when `LOOKOUT_URL` is set in `.env` and the **Secret text** credential `lookout-deploy-token` exists. After setting `LOOKOUT_URL`, recreate the container with `docker compose up -d`: a restart doesn't load it. Each deploy sends one record after Check and one at the very end, after any rollback. A deploy that fails at Check sends only the end record. A failed send only logs a line, and never fails the deploy.
-- The VPS needs this repo's SSH key in `authorized_keys`, and a `docker login ghcr.io`, once per server.
+- The VPS needs this repo's SSH key in `authorized_keys`, and a `docker login ghcr.io`, once per server. Environments with `backup` or `restoreFrom` also need bur installed on the PATH that SSH commands use, such as `/usr/local/bin`, with its config at `~/.config/bur/bur.toml`.
 
 ## First runs
 
 - **After the parameters change,** the first build stops with "The build parameters have changed". Jenkins only shows new parameters after a run reads them. Run the build again. This happens when a job first switches to the library, and when you rename an environment.
-- **On a brand-new environment,** untick `TAKE_BACKUP` for the first deploy. Backup runs before the database exists.
 
 ## Change the library
 
