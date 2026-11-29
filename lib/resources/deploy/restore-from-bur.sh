@@ -17,11 +17,14 @@ if [ "$DEPLOY_ENV" = "production" ]; then
   exit 1
 fi
 
-# The database can't be dropped while the app is connected to it. The Start stage starts the app again.
-docker compose ps --status running --services | { grep -vx "$DATABASE_SERVICE" || true; } | xargs -r docker compose stop
+# The library sends this script on standard input (bash -s). Each command gets /dev/null instead,
+# so none of them can swallow the rest of the script.
 
-container="$(docker compose ps --format '{{.Name}}' "$DATABASE_SERVICE")"
-database="$(docker compose exec -T "$DATABASE_SERVICE" printenv POSTGRES_DB)"
+# The database can't be dropped while the app is connected to it. The Start stage starts the app again.
+docker compose ps --status running --services </dev/null | { grep -vx "$DATABASE_SERVICE" || true; } | xargs -r docker compose stop
+
+container="$(docker compose ps --format '{{.Name}}' "$DATABASE_SERVICE" </dev/null)"
+database="$(docker compose exec -T "$DATABASE_SERVICE" printenv POSTGRES_DB </dev/null)"
 
 echo "Restoring the newest backup of $SOURCE_APP into $DEPLOY_ENV."
-bur restore "$SOURCE_APP" --latest --into "$container" --as "$database" --yes --no-safety-backup -i "$IDENTITY_FILE"
+bur restore "$SOURCE_APP" --latest --into "$container" --as "$database" --yes --no-safety-backup -i "$IDENTITY_FILE" </dev/null

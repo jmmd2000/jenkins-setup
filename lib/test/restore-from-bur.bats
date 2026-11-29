@@ -12,9 +12,11 @@ setup() {
   # Stand-ins for docker and bur that record what they were asked to do.
   stub_dir="$BATS_TEST_TMPDIR/bin"
   mkdir -p "$stub_dir"
+  # Like docker compose exec, the stub reads whatever is on standard input.
   cat >"$stub_dir/docker" <<'STUB'
 #!/usr/bin/env bash
 echo "docker $*" >>"$BATS_TEST_TMPDIR/calls"
+cat >/dev/null
 case "$*" in
   "compose ps --status running --services") printf '%s\n' db api web ;;
   "compose ps --format {{.Name}} db") echo "album-reviews-staging-db-1" ;;
@@ -54,4 +56,11 @@ STUB
 
   [ "$status" -ne 0 ]
   [ ! -e "$IDENTITY_FILE" ]
+}
+
+@test "still restores when sent on standard input, as the library runs it" {
+  run --separate-stderr bash -s <lib/resources/deploy/restore-from-bur.sh
+
+  [ "$status" -eq 0 ]
+  grep -q "^bur restore album-reviews-production" "$BATS_TEST_TMPDIR/calls"
 }

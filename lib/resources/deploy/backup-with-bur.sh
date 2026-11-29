@@ -8,9 +8,10 @@ set -euo pipefail
 : "${APP_NAME:?APP_NAME is not set}"
 : "${DATABASE_SERVICE:?DATABASE_SERVICE is not set}"
 
-if ! docker compose ps --status running --services | grep -qx "$DATABASE_SERVICE"; then
+# The library sends this script on standard input (bash -s), so each command gets /dev/null instead.
+if ! docker compose ps --status running --services </dev/null | grep -qx "$DATABASE_SERVICE"; then
   echo "The $DATABASE_SERVICE service isn't running, so there's nothing to back up."
   exit 0
 fi
 
-bur backup --only "$APP_NAME"
+bur backup --only "$APP_NAME" </dev/null
