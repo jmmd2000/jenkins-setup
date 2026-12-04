@@ -54,7 +54,7 @@ Config stored in `config/jenkins.yaml` replaces the settings it lists on every s
 1. Show the newest versions of the chosen plugins:
 
    ```bash
-   docker run --rm --volume "$PWD/image:/image" --entrypoint jenkins-plugin-cli jenkins/jenkins:2.580.1-lts-jdk21 --plugin-file /image/plugins.txt --available-updates --output txt
+   docker run --rm --volume "$PWD/image:/image" --entrypoint jenkins-plugin-cli jenkins/jenkins:2.580.3-lts-jdk21 --plugin-file /image/plugins.txt --available-updates --output txt
    ```
 
    Use the `FROM` tag from the Dockerfile. Copy the output into `image/plugins.txt`.

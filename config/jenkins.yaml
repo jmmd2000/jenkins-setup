@@ -15,7 +15,9 @@ jenkins:
 
 appearance:
   themeManager:
-    theme: "dark"
+    theme:
+      light: "noOp"
+      dark: "dark"
 
 unclassified:
   location:
