@@ -1,4 +1,4 @@
-FROM jenkins/jenkins:2.580.1-lts-jdk21
+FROM jenkins/jenkins:2.580.3-lts-jdk21
 
 USER root
 
