@@ -60,8 +60,7 @@ drain() {
 
 remove() {
   local container="$1"
-  docker stop --time 30 "$container" >/dev/null </dev/null
-  docker rm "$container" >/dev/null </dev/null
+  docker stop --time 30 "$container" >/dev/null </dev/null && docker rm "$container" >/dev/null </dev/null
 }
 
 # Passes when the public address gives the commit ten times in a row, within 60 tries.
@@ -115,7 +114,10 @@ undo() {
     echo "NEEDS A PERSON: the new copy did not drain. Both are left running." >&2
     return 2
   fi
-  remove "$new"
+  if ! remove "$new"; then
+    echo "NEEDS A PERSON: the new copy could not be removed. The old copy takes the visitors." >&2
+    return 2
+  fi
   rm -f "$state_file"
   echo "UNDONE: the old copy serves alone."
 }

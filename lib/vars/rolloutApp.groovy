@@ -38,14 +38,15 @@ boolean swapsCopies(Map config, Map deployment) {
 }
 
 /**
- * Starts every service except the rollout service and the database, such as a worker, with its new version.
+ * Starts every service except the rollout service, the database and the migrate service, such as a worker, with its new
+ * version. The Migrate stage has already run the migrate service.
  *
  * @param config the settings from deploy.yaml
  * @param deployment what this build deploys, from checkDeploy
  */
 void startOtherServices(Map config, Map deployment) {
   // xargs -r skips the up when no other service is left, because an up with no names would recreate every service.
-  runOnVPS(deployment.environment, "docker compose config --services | grep -vx -e ${config.rollout} -e ${config.database} | xargs -r docker compose up --detach --no-deps")
+  runOnVPS(deployment.environment, "docker compose config --services | grep -vx -e ${config.rollout} -e ${config.database} -e ${config.migrate} | xargs -r docker compose up --detach --no-deps")
 }
 
 /**

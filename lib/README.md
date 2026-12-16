@@ -186,7 +186,7 @@ The build stays failed either way. The log ends with a line that starts with `RO
 
 1. Database: `docker compose up --detach --wait --no-recreate <database>`. The database is never recreated.
 2. Migrate: `docker compose run --rm --no-deps <migrate>`. The old version keeps serving.
-3. Start: starts every other service with `docker compose up --detach --no-deps`, then runs `rollout.sh`:
+3. Start: starts every other service except the migrate service with `docker compose up --detach --no-deps`, then runs `rollout.sh`:
    1. Starts a second copy of the service beside the old one, and writes down which is which in `.rollout-state`.
    2. Waits up to 2 minutes for the new copy to be healthy.
    3. Drains the old copy: creates `/tmp/drain` in it, so its health check fails and Traefik stops sending it visitors. It keeps running.
