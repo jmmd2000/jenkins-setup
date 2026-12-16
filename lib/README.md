@@ -55,6 +55,7 @@ The Check stage reads the file and lists every mistake in it, including unknown 
 | `files`        | yes    | The files to copy to the deploy folder, such as the compose file. Each lands under its own file name.                 |
 | `database`     | no     | The compose service of the database. Turns on the Database stage, and lets a rollback check for migrations.           |
 | `migrate`      | no     | The compose service that runs migrations. Turns on the Migrate stage.                                                 |
+| `rollout`      | no     | The compose service to swap without downtime. See [Rolling deploys](#rolling-deploys).                                |
 | `healthcheck`  | no     | The path Verify asks for. The default is `/`.                                                                         |
 | `environments` | yes    | One entry per place to deploy. The first one is the default on the build form.                                        |
 
@@ -147,11 +148,15 @@ If the credential file sets one of these, the deploy's value replaces it.
 | Start       | always                           | Starts the app and waits up to 5 minutes for it to be healthy.                                                  |
 | Verify      | the environment has a `domain`   | Queries `https://<domain><healthcheck>` for a healthy response, up to 10 times, 6 seconds apart.                |
 
+With `rollout`, Database, Migrate and Start run other commands, and Verify does not run after a swap. See [Rolling deploys](#rolling-deploys).
+
 A deploy times out after 30 minutes. Jenkins keeps the last 100 builds of each job.
 
 After a successful deploy, the library saves the deploy for rollback, then removes unused images more than a week old from the VPS.
 
 ## Rollback
+
+An app with `rollout` has its own undo. See [Rolling deploys](#rolling-deploys).
 
 After every successful deploy, the deploy folder keeps a copy of its files and `.env` in `.rollback/`. Only the deploy user can read it.
 
@@ -170,6 +175,64 @@ The build stays failed either way. The log ends with a line that starts with `RO
 - **When a migration ran,** fix the app and deploy again, or restore the database by hand. On environments with `backup: true`, the Backup stage took a backup before the deploy.
 - **The migration check counts the rows in `drizzle.__drizzle_migrations`.** drizzle applies all pending migrations in one transaction, so an unchanged count means an unchanged schema. It needs `database` in `deploy.yaml`. An app with another migration tool needs its own check.
 - **Verify on the old version uses the new `deploy.yaml`'s `healthcheck`.** If the new deploy only changed that path, the log blames something outside the code.
+
+## Rolling deploys
+
+`rollout: app` swaps the `app` service to the new version without dropping a request, where `app` is the compose service's name. An app without `rollout` deploys as before.
+
+`rollout` needs `database`, `migrate`, `healthcheck`, and a `domain` in every environment. It takes one service.
+
+### What a rolling deploy does
+
+1. Database: `docker compose up --detach --wait --no-recreate <database>`. The database is never recreated.
+2. Migrate: `docker compose run --rm --no-deps <migrate>`. The old version keeps serving.
+3. Start: starts every other service with `docker compose up --detach --no-deps`, then runs `rollout.sh`:
+   1. Starts a second copy of the service beside the old one, and writes down which is which in `.rollout-state`.
+   2. Waits up to 2 minutes for the new copy to be healthy.
+   3. Drains the old copy: creates `/tmp/drain` in it, so its health check fails and Traefik stops sending it visitors. It keeps running.
+   4. Asks `https://<domain><healthcheck>` through Traefik on the VPS until it gives the new commit 10 times in a row.
+   5. Stops and removes the old copy.
+4. Verify does not run. Step 3.4 checked the public address.
+
+The first deploy of an environment has no copy to swap, so Start takes the normal path, and so does Verify. Database and Migrate still use the commands above.
+
+The script never removes a copy before another copy is healthy. Two runs never overlap: a second run waits for the first.
+
+### What the app must do
+
+- Every migration works with the version already running.
+- Two copies can run at once for a minute, and nothing runs twice because of it.
+- `/health`, or the `healthcheck` path, answers JSON with `"gitSHA":"<tag>"`, the image tag being deployed, with no space after the colon.
+- The container health check fails when `/tmp/drain` exists, runs every 5 seconds, and stops depending on the database once the app is up.
+- It finishes open requests when told to stop, within 30 seconds.
+- `/tmp` can be written to, and the image has `touch` and `rm`.
+- One-off services can run again safely.
+- The service has no fixed `container_name` and no host port. Nothing may rely on a container name such as `app-1`.
+- The Traefik service has a sticky cookie, so a page and its scripts come from the same copy.
+
+### When it fails
+
+| Log line | What it means |
+| --- | --- |
+| `FAILED: the new copy never became healthy` | The new copy was removed. Visitors never reached it. |
+| `FAILED: the new copy did not start` | Compose could not start the new copy. It was removed. |
+| `FAILED: the old copy did not drain` | The old copy kept its visitors. The new one was drained and removed. |
+| `FAILED: the new copy failed the public check` | The old copy takes visitors again. The new one was drained and removed. |
+| `UNDONE: the old copy serves alone.` | The undo worked. |
+| `Expected one copy. Run the undo first.` | Two copies were running before the deploy. The rollback runs the undo. Deploy again after it. |
+| `The running copy is not healthy.` | Nothing was changed. Fix the running copy, or deploy once without `rollout`. |
+| `NEEDS A PERSON: ...` | The script stopped with both copies running, and the build fails. Find out which copy works, drain or stop the other with `docker exec <container> touch /tmp/drain` and `docker stop`, then delete `.rollout-state`. |
+
+After a failed rolling deploy, the rollback runs the undo, then puts back the last good deploy's files from `.rollback/`. It never runs `docker compose up`, and it does not check for migrations, because the old copy never stopped. The log ends with `ROLLED BACK: the old copy serves alone, and the last good deploy's files are back.`, or with `NOT rolled back: the rollback itself failed.` after a `NEEDS A PERSON` line.
+
+### A change that cannot be split
+
+Some changes cannot work with the version already running, such as a migration the old version breaks on. Deploy that one with planned downtime:
+
+1. Remove `rollout` from `deploy.yaml` and commit.
+2. Stop the app on the VPS: `docker compose stop <service>` in the deploy folder.
+3. Deploy. The normal path migrates, then starts the new version.
+4. Put `rollout` back and commit. The next deploy swaps again.
 
 ## Shared settings
 

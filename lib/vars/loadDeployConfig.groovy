@@ -16,7 +16,7 @@ List findProblems(config) {
   if (!(config instanceof Map)) return ["The file must contain settings, such as app: and environments:."]
 
   def problems = []
-  problems.addAll(findUnknownKeys(config, ["app", "images", "files", "database", "migrate", "healthcheck", "environments"], "deploy.yaml"))
+  problems.addAll(findUnknownKeys(config, ["app", "images", "files", "database", "migrate", "rollout", "healthcheck", "environments"], "deploy.yaml"))
 
   if (!isName(config.app)) problems.add("app must be lowercase letters, digits and hyphens.")
 
@@ -30,13 +30,15 @@ List findProblems(config) {
 
   if (!isListOfText(config.files)) problems.add("files must list the files to copy to the VPS.")
 
-  for (key in ["database", "migrate"]) {
+  for (key in ["database", "migrate", "rollout"]) {
     if (config.containsKey(key) && !(config[key] instanceof String && config[key] ==~ /[a-zA-Z0-9][a-zA-Z0-9_.-]*/)) {
       problems.add("${key} must be the name of a service in the compose file.")
     }
   }
 
   if (config.containsKey("healthcheck") && !isPath(config.healthcheck)) problems.add("healthcheck must be a path that starts with /.")
+
+  if (config.containsKey("rollout")) problems.addAll(findRolloutProblems(config))
 
   if (!(config.environments instanceof Map) || config.environments.isEmpty()) {
     problems.add("environments must list at least one environment.")
@@ -46,6 +48,25 @@ List findProblems(config) {
     }
   }
 
+  return problems
+}
+
+List findRolloutProblems(Map config) {
+  def problems = []
+  for (key in ["database", "migrate", "healthcheck"]) {
+    if (!config.containsKey(key)) problems.add("rollout needs ${key}.")
+  }
+
+  if (config.rollout != null && (config.rollout == config.database || config.rollout == config.migrate)) problems.add("rollout must name the app's service, not the database or the migrate service.")
+
+  if (!(config.environments instanceof Map)) return problems
+  for (name in config.environments.keySet()) {
+    def environment = config.environments[name]
+    if (!(environment instanceof Map)) continue
+
+    // The domain goes into command text on the VPS, so it must be a plain host name.
+    if (!isHostName(environment.domain)) problems.add("Environment ${name} must have a domain of lowercase letters, digits, . and -, because rollout checks the new version there.")
+  }
   return problems
 }
 
@@ -153,6 +174,10 @@ boolean isText(value) {
 
 boolean isName(value) {
   return value instanceof String && value ==~ /[a-z0-9][a-z0-9-]*/
+}
+
+boolean isHostName(value) {
+  return value instanceof String && value ==~ /[a-z0-9][a-z0-9.-]*/
 }
 
 boolean isPath(value) {

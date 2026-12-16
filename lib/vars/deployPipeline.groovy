@@ -73,8 +73,15 @@ void call() {
       stage("Database") {
         when { expression { config.database != null } }
         steps {
-          script { deployment.stage = env.STAGE_NAME }
-          runOnVPS(deployment.environment, "docker compose up --detach --wait ${config.database}")
+          script {
+            deployment.stage = env.STAGE_NAME
+            if (config.rollout != null) {
+              // A rollout app keeps serving, so the database must never be recreated under it.
+              runOnVPS(deployment.environment, "docker compose up --detach --wait --no-recreate ${config.database}")
+            } else {
+              runOnVPS(deployment.environment, "docker compose up --detach --wait ${config.database}")
+            }
+          }
         }
       }
 
@@ -92,8 +99,13 @@ void call() {
           script {
             deployment.stage = env.STAGE_NAME
             deployment.migrationsBefore = countMigrations(config, deployment)
+            if (config.rollout != null) {
+              // The old copy keeps serving, so the migration must not start or recreate anything it depends on.
+              runOnVPS(deployment.environment, "docker compose run --rm --no-deps ${config.migrate}")
+            } else {
+              runOnVPS(deployment.environment, "docker compose run --rm ${config.migrate}")
+            }
           }
-          runOnVPS(deployment.environment, "docker compose run --rm ${config.migrate}")
         }
       }
 
@@ -103,13 +115,23 @@ void call() {
             deployment.stage = env.STAGE_NAME
             // Apps without a migrate service migrate as they start.
             if (config.migrate == null) deployment.migrationsBefore = countMigrations(config, deployment)
+            // A first deploy has no copy to swap, so it takes the normal path.
+            if (config.rollout != null && !rolloutApp.hasRunningCopy(config, deployment)) deployment.noRunningCopy = true
+
+            if (rolloutApp.swapsCopies(config, deployment)) {
+              rolloutApp.startOtherServices(config, deployment)
+              rolloutApp(config, deployment, "swap")
+              deployment.swapped = true
+            } else {
+              runOnVPS(deployment.environment, "docker compose up --detach --wait --wait-timeout 300 --remove-orphans")
+            }
           }
-          runOnVPS(deployment.environment, "docker compose up --detach --wait --wait-timeout 300 --remove-orphans")
         }
       }
 
       stage("Verify") {
-        when { expression { deployment.environment.domain != null } }
+        // A swap checks the public address itself, before it removes the old copy.
+        when { expression { deployment.environment.domain != null && !deployment.swapped } }
         steps {
           script { deployment.stage = env.STAGE_NAME }
           verifyApp(config, deployment)
