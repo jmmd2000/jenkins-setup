@@ -11,7 +11,7 @@ void call(Map config, Map deployment) {
     sshagent(["vps-ssh"]) {
       withEnv(["VPS=${env.VPS_USER}@${env.VPS_HOST}", "IDENTITY_FILE=${identityFile}"]) {
         try {
-          sh 'ssh -o BatchMode=yes "$VPS" "umask 077 && cat > $IDENTITY_FILE" < "$IDENTITY"'
+          sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "umask 077 && cat > $IDENTITY_FILE" < "$IDENTITY"'
           runScriptOnVPS(deployment.environment, "restore-from-bur.sh", [
             DEPLOY_ENV: deployment.environmentName,
             DATABASE_SERVICE: config.database,
@@ -19,7 +19,7 @@ void call(Map config, Map deployment) {
             IDENTITY_FILE: identityFile,
           ])
         } finally {
-          sh 'ssh -o BatchMode=yes "$VPS" "rm -f $IDENTITY_FILE"'
+          sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "rm -f $IDENTITY_FILE"'
         }
       }
     }

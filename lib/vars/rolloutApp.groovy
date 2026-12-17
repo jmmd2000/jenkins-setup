@@ -58,7 +58,7 @@ void startOtherServices(Map config, Map deployment) {
 boolean hasRunningCopy(Map config, Map deployment) {
   def copies = sshagent(["vps-ssh"]) {
     withEnv(["VPS=${env.VPS_USER}@${env.VPS_HOST}", "DEPLOY_DIR=${deployment.environment.dir}", "SERVICE=${config.rollout}"]) {
-      sh(script: 'ssh -o BatchMode=yes "$VPS" "cd $DEPLOY_DIR && docker compose ps --quiet $SERVICE"', returnStdout: true).trim()
+      sh(script: 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "cd $DEPLOY_DIR && docker compose ps --quiet $SERVICE"', returnStdout: true).trim()
     }
   }
   return !copies.isEmpty()
