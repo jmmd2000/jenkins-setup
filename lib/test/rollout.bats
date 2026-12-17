@@ -112,6 +112,18 @@ STUB
   [ "$(grep -c "docker exec old touch" calls)" -eq 0 ]
 }
 
+@test "prints progress every 15 tries while the new copy is not healthy, then fails and undoes" {
+  run env NEW_HEALTH=starting START_SECONDS=45 bash "$script"
+
+  [ "$status" -eq 1 ]
+  [ "$(grep -c "^Waiting for new: starting$" <<<"$output")" -eq 3 ]
+  last_progress_line="$(grep -n "^Waiting for new" <<<"$output" | tail -n 1 | cut -d: -f1)"
+  failed_line="$(grep -n "^FAILED: the new copy never became healthy" <<<"$output" | cut -d: -f1)"
+  undone_line="$(grep -n "^UNDONE: the old copy serves alone." <<<"$output" | cut -d: -f1)"
+  [ "$last_progress_line" -lt "$failed_line" ]
+  [ "$failed_line" -lt "$undone_line" ]
+}
+
 @test "removes a new copy that compose could not start" {
   run env UP_FAILS=1 NEW_HEALTH=stopped bash "$script"
 
