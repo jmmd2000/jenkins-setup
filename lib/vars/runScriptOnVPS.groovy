@@ -21,7 +21,7 @@ String call(Map environment, String name, Map values, boolean returnOutput = fal
       "SCRIPT_VALUES=${assignments.join(" ")}",
     ]) {
       // bash -s reads the script from standard input, which is the local copy.
-      def command = 'ssh -o BatchMode=yes "$VPS" "cd $DEPLOY_DIR && $SCRIPT_VALUES bash -s" < "$SCRIPT"'
+      def command = 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "cd $DEPLOY_DIR && $SCRIPT_VALUES bash -s" < "$SCRIPT"'
       if (returnOutput) return sh(script: command, returnStdout: true).trim()
 
       sh(command)

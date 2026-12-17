@@ -188,7 +188,7 @@ The build stays failed either way. The log ends with a line that starts with `RO
 2. Migrate: `docker compose run --rm --no-deps <migrate>`. The old version keeps serving.
 3. Start: starts every other service except the migrate service with `docker compose up --detach --no-deps`, then runs `rollout.sh`:
    1. Starts a second copy of the service beside the old one, and writes down which is which in `.rollout-state`.
-   2. Waits up to 2 minutes for the new copy to be healthy.
+   2. Waits up to 2 minutes for the new copy to be healthy. While it waits, it prints a progress line about every 15 seconds.
    3. Drains the old copy: creates `/tmp/drain` in it, so its health check fails and Traefik stops sending it visitors. It keeps running.
    4. Asks `https://<domain><healthcheck>` through Traefik on the VPS until it gives the new commit 10 times in a row.
    5. Stops and removes the old copy.
@@ -214,6 +214,7 @@ The script never removes a copy before another copy is healthy. Two runs never o
 
 | Log line | What it means |
 | --- | --- |
+| `Waiting for <container>: <health>` | Progress. The script still waits for that copy, and prints this every 15 tries of a wait. |
 | `FAILED: the new copy never became healthy` | The new copy was removed. Visitors never reached it. |
 | `FAILED: the new copy did not start` | Compose could not start the new copy. It was removed. |
 | `FAILED: the old copy did not drain` | The old copy kept its visitors. The new one was drained and removed. |
@@ -257,6 +258,9 @@ To try a change first:
 4. Merge the branch, and change the Jenkinsfile back.
 
 The pre-commit hook runs the tests in `test/` whenever anything in `lib/` changes.
+
+- Every `ssh` and `scp` the library runs has `-o BatchMode=yes -o ServerAliveInterval=30`. A new one needs both. A quiet connection from Jenkins's Docker network to the VPS is dropped without a word, and the client then waits forever. With keep-alives, a dead connection fails after three go unanswered, in about 90 seconds.
+- A script that `runScriptOnVPS` reads with `returnOutput`, today only `count-migrations.sh`, must never print progress. The library reads all it prints as the result.
 
 ## Files
 

@@ -9,11 +9,11 @@ void call(Map config, Map deployment) {
 
   sshagent(["vps-ssh"]) {
     withEnv(["VPS=${env.VPS_USER}@${env.VPS_HOST}", "DEPLOY_DIR=${environment.dir}"]) {
-      sh 'ssh -o BatchMode=yes "$VPS" mkdir -p "$DEPLOY_DIR"'
+      sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" mkdir -p "$DEPLOY_DIR"'
 
       for (file in config.files) {
         withEnv(["FILE=${file}"]) {
-          sh 'scp -o BatchMode=yes "$FILE" "$VPS:$DEPLOY_DIR/"'
+          sh 'scp -o BatchMode=yes -o ServerAliveInterval=30 "$FILE" "$VPS:$DEPLOY_DIR/"'
         }
       }
 
@@ -24,7 +24,7 @@ void call(Map config, Map deployment) {
         "DOMAIN=${environment.domain ?: ""}",
       ])
 
-      sh 'ssh -o BatchMode=yes "$VPS" "cd $DEPLOY_DIR && docker compose pull --quiet"'
+      sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "cd $DEPLOY_DIR && docker compose pull --quiet"'
     }
   }
 }
@@ -37,7 +37,7 @@ void writeEnvFile(String credentialID, List deployValues) {
       try {
         // The file is built first and sent second. A failed build then stops here, before the .env on the VPS is touched.
         sh 'umask 077 && bash "$SCRIPT" > "$BUILT_FILE"'
-        sh 'ssh -o BatchMode=yes "$VPS" "umask 077 && cat > $DEPLOY_DIR/.env.new && mv $DEPLOY_DIR/.env.new $DEPLOY_DIR/.env" < "$BUILT_FILE"'
+        sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "umask 077 && cat > $DEPLOY_DIR/.env.new && mv $DEPLOY_DIR/.env.new $DEPLOY_DIR/.env" < "$BUILT_FILE"'
       } finally {
         sh 'rm -f "$BUILT_FILE"'
       }

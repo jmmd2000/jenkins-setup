@@ -33,9 +33,14 @@ count_copies() {
 
 wait_for_health() {
   local container="$1" wanted="$2" seconds="$3"
-  for _ in $(seq "$seconds"); do
-    if [ "$(health "$container")" = "$wanted" ]; then
+  local try current
+  for try in $(seq "$seconds"); do
+    current="$(health "$container")"
+    if [ "$current" = "$wanted" ]; then
       return 0
+    fi
+    if [ $((try % 15)) -eq 0 ]; then
+      echo "Waiting for ${container:0:12}: $current"
     fi
     sleep 1
   done

@@ -9,7 +9,7 @@
 void call(Map environment, String command) {
   sshagent(["vps-ssh"]) {
     withEnv(["VPS=${env.VPS_USER}@${env.VPS_HOST}", "DEPLOY_DIR=${environment.dir}", "REMOTE_COMMAND=${command}"]) {
-      sh 'ssh -o BatchMode=yes "$VPS" "cd $DEPLOY_DIR && $REMOTE_COMMAND"'
+      sh 'ssh -o BatchMode=yes -o ServerAliveInterval=30 "$VPS" "cd $DEPLOY_DIR && $REMOTE_COMMAND"'
     }
   }
 }
